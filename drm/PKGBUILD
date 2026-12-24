@@ -1,0 +1,17 @@
+# Build from a checkout of this repository: makepkg -si
+# Modified 2026-12-24: install the license and documentation with DKMS sources.
+pkgname=fl2000-dkms
+pkgver=1.0.1
+pkgrel=1
+pkgdesc="DRM driver for Fresco Logic FL2000 USB 3.0 to VGA/HDMI adapters (DKMS)"
+arch=('any')
+url="https://github.com/Samuv5/fl2000_drm"
+license=('GPL-2.0-only')
+depends=('dkms')
+
+package() {
+	local dest="$pkgdir/usr/src/fl2000-$pkgver"
+
+	install -Dm644 -t "$dest" "$startdir"/{Kbuild,Makefile,dkms.conf,LICENSE,README.md,*.c,*.h}
+	sed -i "s/^PACKAGE_VERSION=.*/PACKAGE_VERSION=\"$pkgver\"/" "$dest/dkms.conf"
+}

@@ -1,59 +1,79 @@
-# Fresco Logic FL2000 Linux/Android kernel driver
+# Fresco Logic FL2000 Linux DRM/KMS driver
 
-### 1. What is this?
+This repository contains an out-of-tree DRM/KMS driver for Fresco Logic FL2000
+USB display adapters (USB ID `1d5c:2000`). It registers a DRM device so a Linux
+desktop can discover the adapter as a display output.
 
-This is an official driver release from Fresco Logic in an attempt to help the open-source community adopting the development and use of the FL2000DX device.
-This driver only covers the USB part of the display logic. It does not support the Linux desktop logic (eg. extended desktop vs mirrored desktop).
+The modern driver and Arch DKMS package are in [drm/](drm/README.md). They are
+based on the GPL-2.0 `Samuv5/fl2000_drm` implementation, which in turn credits
+the Fresco Logic reference driver and the earlier `klogg/fl2000_drm` work.
+Fresco Logic's original Linux 3.10-era driver and sample program remain in
+[`src/`](src/) and [`sample/`](sample/); that legacy driver uses a vendor
+userspace API and is not a DRM/KMS driver. Do not load both drivers for the
+same adapter.
 
-### 2. On which kernel versions does this driver work?
+## Arch Linux / Manjaro
 
-This driver is tested on Ubuntu 14 LTS as well as some Android platforms with kernel version 3.10.x.
-This driver source might not compile on newer kernels (eg. 4.0 or above) because of the fast-moving API changes in the
-mainstream kernel. You might need to adapt it for your own use.
+Install DKMS, build tools, and headers for the kernel you boot:
 
-### 3. Target audience
+```sh
+sudo pacman -S --needed base-devel dkms linux-headers
+```
 
-This release is targeted to open-source developers, as opposed to end-users.
+For another kernel flavor, install its matching headers instead (for example
+`linux-lts-headers` on Arch LTS or the corresponding `linuxXX-headers` package
+on Manjaro). Then build and install the DKMS package:
 
-### 4. How do I enable extended desktop/mirrored desktop on my X Window?
+```sh
+cd drm
+makepkg -si
+```
 
-Currently Fresco Logic does not provide desktop related manipulation.
-Fresco Logic hopes the community will contribute to this area so that end-users can easily adopt this solution.
+The adapter exposes a virtual CD-ROM as well as its display interfaces. Ignore
+that storage interface to prevent its timeout from resetting the USB device:
 
-### 5. FL2000DX limitation.
+```sh
+echo 'options usb-storage quirks=1d5c:2000:i' |
+  sudo tee /etc/modprobe.d/fl2000-storage.conf
+sudo mkinitcpio -P
+```
 
-The FL2000DX chip is cheap by design where it doesn't have a frame buffer on its own.
-It relies heavily on USB 3.0 transfer speed to accommodate continuous USB flow.
-The larger the image is, the heavier it depends on USB bandwidth.
-A typical 1920x1080@60 Hz requires 1920 * 1080 * 24bpp * 60 = 373,248,000 bytes/sec of traffic over the USB bus.
-As such, USB2.0 speed is not supported.
+Reconnect the adapter (or reboot with it connected). If the module did not load
+automatically, run `sudo modprobe fl2000`. Verify detection with:
 
-Connecting more than one FL2000DX device to the same bus is deprecated.
+```sh
+dmesg | grep -i fl2000
+ls /sys/class/drm/
+```
 
-### 6. How do I compile & test the kernel driver?
-#### 6a. Compile the driver
+The monitor should then appear in the desktop's display settings. DKMS rebuilds
+the module for installed kernels when their matching headers are available.
 
-Find your kernel source tree, and edit `src/Makefile`. Locate the following line:
-    
-    KERNEL_PATH = /usr/src/linux-headers-4.4.0-72-generic`
-    
-Modify this line so that it points to the correct source tree.
-After that, run `make` to create `fl2000.ko` and run `insmod fl2000.ko` to load the driver.
+## Manual build
 
-#### 6b. Test the driver
+From the repository root, build against the running kernel's headers:
 
-In the `sample` folder, run `make` to create `fltest`. If you you are using a
-cross compiler to build the binary for specific platforms, you need to specify that specific
-compiler in `src/Makefile`.
-    
-Run `./fltest 0` as superuser to run the test. The driver provides several
-user mode buffer access methods (e.g  copy to kernel internal buffer, or
-directly locking down user buffer). Look at `fl2000_ioctl.h` for detailed
-information.
+```sh
+make
+sudo insmod drm/fl2000.ko
+```
 
-### 7. How do I file a bug to the Fresco Logic developers?
+To select another installed kernel build tree, set `KSRC`, for example:
 
-You can file bugs to [Github Issues](https://github.com/fresco-fl2000/fl2000/issues)
+```sh
+make KSRC=/path/to/linux-headers
+```
 
+## Scope and validation
 
+The DRM implementation provides modesetting, framebuffer streaming over USB,
+monitor detection, and the optional IT66121 HDMI transmitter path. USB 3.x is
+strongly recommended; available modes are constrained by USB bandwidth and
+the display chipset. HDMI audio is not implemented. See
+[`drm/README.md`](drm/README.md) for additional limitations and the conversion
+test.
 
+The DRM source is documented upstream as building on Linux 6.18 LTS and newer.
+This checkout was prepared on Windows without Linux kernel headers or a Linux
+build toolchain, so the module has not been compiled or hardware-tested here.
+In particular, verify HDMI output on the specific adapter after installing.
